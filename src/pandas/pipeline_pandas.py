@@ -26,7 +26,7 @@ class PipelineConfig:
             data = yaml.safe_load(f)
         return cls(data)
 
-    def ensure_outdir(self):
+    def ensure_outdir(self) -> None:
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
 
@@ -66,15 +66,15 @@ class PandasSalesPipeline:
         self.cfg = cfg
         self.verbose = verbose
 
-        self.customers = None
-        self.refunds = None
-        self.orders = None
-        self.per_order = None
-        self.agg = None
+        self.customers: pd.DataFrame | None = None
+        self.refunds: pd.DataFrame | None = None
+        self.orders: pd.DataFrame | None = None
+        self.per_order: pd.DataFrame | None = None
+        self.agg: pd.DataFrame | None = None
 
         self.cfg.ensure_outdir()
 
-    def _log(self, msg: str):
+    def _log(self, msg: str) -> None:
         if self.verbose:
             print(msg)
 
@@ -99,7 +99,7 @@ class PandasSalesPipeline:
     # Steps
     # -----------------------------
 
-    def _load_inputs(self):
+    def _load_inputs(self) -> None:
         cfg = self.cfg
 
         self.customers = pd.read_csv(cfg.input_dir / "customers.csv")
@@ -111,19 +111,22 @@ class PandasSalesPipeline:
 
         self.orders = pd.concat(dfs, ignore_index=True)
 
-    def _transform_customers(self):
+    def _transform_customers(self) -> None:
+        assert self.customers is not None
         df = self.customers
         df["is_active"] = df["is_active"].apply(controle_bool)
         df = df.astype({"customer_id": "string", "city": "string"})
         self.customers = df
 
-    def _transform_refunds(self):
+    def _transform_refunds(self) -> None:
+        assert self.refunds is not None
         df = self.refunds
         df["amount"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0.0)
         df["created_at"] = df["created_at"].astype("string")
         self.refunds = df
 
-    def _transform_orders(self):
+    def _transform_orders(self) -> None:
+        assert self.orders is not None
         df = self.orders
 
         df = df[df["payment_status"] == "paid"].copy()
@@ -145,7 +148,8 @@ class PandasSalesPipeline:
 
         self.orders = df
 
-    def _build_per_order(self):
+    def _build_per_order(self) -> None:
+        assert self.orders is not None
         df = self.orders.copy()
         df["line_gross"] = df["item_qty"] * df["item_unit_price"]
 
@@ -159,7 +163,11 @@ class PandasSalesPipeline:
 
         self.per_order = per_order
 
-    def _join_customers_and_refunds(self):
+    def _join_customers_and_refunds(self) -> None:
+        assert self.per_order is not None
+        assert self.customers is not None
+        assert self.refunds is not None
+
         df = self.per_order
 
         df = df.merge(
@@ -168,7 +176,6 @@ class PandasSalesPipeline:
             how="left",
         )
 
-        # E712 FIX : df = df[df["is_active"]]
         df = df[df["is_active"]].copy()
 
         df["order_date"] = df["created_at"].apply(to_date)
@@ -185,7 +192,9 @@ class PandasSalesPipeline:
 
         self.per_order = df
 
-    def _aggregate_daily_city_sales(self):
+    def _aggregate_daily_city_sales(self) -> None:
+        assert self.per_order is not None
+
         df = self.per_order
 
         agg = df.groupby(
@@ -205,7 +214,8 @@ class PandasSalesPipeline:
 
         self.agg = agg
 
-    def _save_outputs(self):
+    def _save_outputs(self) -> None:
+        assert self.agg is not None
         cfg = self.cfg
         df = self.agg
 
@@ -228,3 +238,34 @@ class PandasSalesPipeline:
             sep=cfg.csv_sep,
             encoding=cfg.csv_encoding,
         )
+
+
+# ============================================
+# MAIN pour exécution manuelle (robuste)
+# ============================================
+
+if __name__ == "__main__":
+    # On se place par rapport à la racine du projet
+    project_root = Path(__file__).resolve().parents[2]
+
+    candidates = ["settings_pandas.yaml", "settings.yaml"]
+    cfg_path: Path | None = None
+    for name in candidates:
+        p = project_root / name
+        if p.exists():
+            cfg_path = p
+            break
+
+    if cfg_path is None:
+        raise FileNotFoundError(
+            "Aucun fichier de configuration trouvé "
+            "(settings_pandas.yaml ou settings.yaml)."
+        )
+
+    print(f"Utilisation du fichier de config : {cfg_path}")
+    cfg = PipelineConfig.from_yaml(str(cfg_path))
+
+    pipeline = PandasSalesPipeline(cfg, verbose=True)
+    df_final = pipeline.run(save=True)
+    print(df_final.head())
+    print(f"Nb de lignes agrégées : {len(df_final)}")

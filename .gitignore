@@ -6,6 +6,27 @@ __pycache__/
 # C extensions
 *.so
 
+# Données
+data/*
+data_pyspark/*
+data_pandas/*
+data/out*/
+data/out_spark*/
+data/out_pandas*/
+data/**/daily_summary_*
+data/**/rejects*
+
+# Ne garder que les dossiers vides (avec gitkeep)
+!data/.gitkeep
+!data/**/*/.gitkeep
+
+# Bases SQLite
+*.db
+
+# PySpark output folders
+**/part-*
+**/_SUCCESS
+
 # Distribution / packaging
 .Python
 build/
