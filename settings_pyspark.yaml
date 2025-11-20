@@ -1,0 +1,7 @@
+input_dir: "data/march-input"
+output_dir: "data/out_spark"
+db_path: "data/sales_db_spark.db"
+
+csv_sep: ";"
+csv_encoding: "utf-8"
+csv_float_format: "%.2f"

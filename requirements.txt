@@ -1,0 +1,5 @@
+pyspark
+pandas
+jupyter
+pytest
+pre-commit
